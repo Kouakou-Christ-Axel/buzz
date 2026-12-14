@@ -1144,6 +1144,19 @@ pub fn group_metadata_tags(channel: &ChannelRecord, members: &[MemberRecord]) ->
         &channel.created_at.timestamp().to_string(),
     ]));
     tags.push(tag(&["join_role", join_role.as_str()]));
+    // NIP-MA: name the channel's membership authority and its community.
+    // Discovery only: the relay signs this event, so a reader that grants
+    // anything outside the relay learns the authority from somewhere else.
+    if let Some(authority) = channel.membership_authority.as_deref() {
+        tags.push(tag(&[
+            buzz_core::membership_authority::MEMBERSHIP_AUTHORITY_TAG,
+            &hex::encode(authority),
+        ]));
+        tags.push(tag(&[
+            buzz_core::membership_authority::COMMUNITY_TAG,
+            &channel.community_id.to_string(),
+        ]));
+    }
     if channel.auto_join && open && channel.archived_at.is_none() && !channel.admin_adds {
         tags.push(tag(&["auto_join"]));
     }
@@ -2766,6 +2779,39 @@ mod group_metadata_tag_tests {
             membership_authority: None,
             community_id: Uuid::nil(),
         }
+    }
+
+    /// A channel with an authority publishes the authority and its community,
+    /// once each; an ordinary channel publishes neither.
+    /// Mutation: drop the authority block from `group_metadata_tags` → RED.
+    #[test]
+    fn an_authority_channel_publishes_its_authority_and_community() {
+        let mut sealed = channel("private", "member");
+        sealed.membership_authority = Some(vec![0xab; 32]);
+        sealed.community_id = Uuid::from_u128(7);
+        let tags = group_metadata_tags(&sealed, &[]);
+        let named = |name: &str| {
+            tags.iter()
+                .filter(|tag| tag.first().map(String::as_str) == Some(name))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            named("membership_authority"),
+            vec![vec!["membership_authority".to_string(), "ab".repeat(32)]]
+        );
+        assert_eq!(
+            named("community"),
+            vec![vec![
+                "community".to_string(),
+                Uuid::from_u128(7).to_string()
+            ]]
+        );
+        let ordinary = group_metadata_tags(&channel("private", "member"), &[]);
+        assert!(!ordinary.iter().any(|tag| matches!(
+            tag.first().map(String::as_str),
+            Some("membership_authority" | "community")
+        )));
     }
 
     fn flags(channel: &ChannelRecord) -> Vec<&'static str> {
