@@ -857,6 +857,10 @@ pub enum GroupsCmd {
         /// at most 32
         #[arg(long)]
         member: Vec<String>,
+        /// Only owners and admins add people (default). With `false`, people
+        /// join and add others under the channel rules (`join_role`).
+        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+        admin_adds: bool,
     },
     /// List groups in the community
     List {
