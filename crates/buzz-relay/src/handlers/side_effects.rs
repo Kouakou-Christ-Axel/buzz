@@ -990,7 +990,7 @@ pub async fn validate_admin_event(
                 labels.map_err(|e| anyhow::anyhow!("{e}"))?;
             }
 
-            // A group stays open, listed and permanent with admin_adds on.
+            // A group stays open, listed and permanent.
             // Its type never changes, so this needs no lock.
             if super::groups::is_group(&channel.channel_type) {
                 if let Some(error) = super::groups::tag_error(event) {
