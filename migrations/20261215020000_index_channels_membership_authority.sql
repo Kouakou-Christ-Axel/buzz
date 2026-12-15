@@ -1,0 +1,48 @@
+-- The channels that name a membership authority (NIP-MA), by community. A
+-- reader of a member list looks these up on every kind:39002 read to find the
+-- lists it may read without reading the channel (`Db::member_list_channels` in
+-- crates/buzz-db/src/store/membership_authority.rs). Without this index that
+-- read walks every channel of the community to find the few that have an
+-- authority. The partial index holds only those rows, so it stays tiny.
+-- Additive and expand-only: the running relay ignores it.
+--
+-- Rollout: build the index concurrently first, then apply this migration,
+-- which only verifies it. Every deployment that applies migrations out of
+-- band does this on the primary:
+--   1. Run the CREATE INDEX CONCURRENTLY below. It does not block writes.
+--   2. Check that the index is valid (pg_index.indisvalid). If the build
+--      failed, DROP INDEX CONCURRENTLY it and run step 1 again.
+--   3. Apply this migration.
+-- With BUZZ_AUTO_MIGRATE on, nothing is prebuilt, so this migration builds
+-- the index inline under the budgets below (docs/database.md Rule 6).
+-- CONCURRENTLY cannot run here: sqlx runs each migration in a transaction.
+--   CREATE INDEX CONCURRENTLY idx_channels_membership_authority
+--       ON public.channels (community_id, id)
+--       WHERE membership_authority IS NOT NULL AND deleted_at IS NULL;
+SET LOCAL lock_timeout = '1s';
+SET LOCAL statement_timeout = '5s';
+SET LOCAL search_path = public, pg_catalog;
+
+-- IF NOT EXISTS still requests a writer-conflicting ShareLock before checking
+-- whether the index exists. Bypass CREATE entirely for a prebuilt index, then
+-- validate it below; a failed concurrent build must never count as success.
+DO $$
+BEGIN
+    IF to_regclass('public.idx_channels_membership_authority') IS NULL THEN
+        CREATE INDEX idx_channels_membership_authority
+            ON public.channels (community_id, id)
+            WHERE membership_authority IS NOT NULL AND deleted_at IS NULL;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        JOIN pg_class c ON c.oid = i.indexrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = 'idx_channels_membership_authority'
+          AND i.indisvalid AND i.indisready AND i.indislive
+          AND pg_get_indexdef(i.indexrelid) =
+              'CREATE INDEX idx_channels_membership_authority ON public.channels USING btree (community_id, id) WHERE ((membership_authority IS NOT NULL) AND (deleted_at IS NULL))'
+    ) THEN
+        RAISE EXCEPTION 'Migration 20261215020000 stopped: idx_channels_membership_authority is invalid or has a different definition. Drop it, build it again (see the comment at the top of this migration), then migrate again.';
+    END IF;
+END $$;
