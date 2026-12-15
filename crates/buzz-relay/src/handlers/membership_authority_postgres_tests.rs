@@ -15,7 +15,7 @@ use crate::handlers::ingest::ingest_event;
 use crate::state::AppState;
 
 /// `base` with `BUZZ_MEMBERSHIP_AUTHORITY_ENABLED` set as `enabled`.
-fn with_flag(base: &Arc<AppState>, enabled: bool) -> Arc<AppState> {
+pub(super) fn with_flag(base: &Arc<AppState>, enabled: bool) -> Arc<AppState> {
     let mut state = (**base).clone();
     let mut config = (*state.config).clone();
     config.membership_authority_enabled = enabled;
@@ -63,7 +63,12 @@ async fn try_create(
     (id, try_publish(state, tenant, keys, 9007, &tags).await)
 }
 
-async fn count_events(state: &AppState, tenant: &TenantContext, channel: Uuid, kind: i32) -> i64 {
+pub(super) async fn count_events(
+    state: &AppState,
+    tenant: &TenantContext,
+    channel: Uuid,
+    kind: i32,
+) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM events WHERE community_id = $1 AND channel_id = $2 AND kind = $3",
     )
@@ -77,7 +82,7 @@ async fn count_events(state: &AppState, tenant: &TenantContext, channel: Uuid, k
 
 /// The global membership notices (kind:44100, stored without a channel)
 /// that name `channel` in their `h` tag.
-async fn added_notices(state: &AppState, tenant: &TenantContext, channel: Uuid) -> i64 {
+pub(super) async fn added_notices(state: &AppState, tenant: &TenantContext, channel: Uuid) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM events WHERE community_id = $1 AND kind = 44100 \
          AND tags @> $2::jsonb",
@@ -89,7 +94,7 @@ async fn added_notices(state: &AppState, tenant: &TenantContext, channel: Uuid) 
     .expect("count notices")
 }
 
-async fn member_rows(state: &AppState, tenant: &TenantContext, channel: Uuid) -> i64 {
+pub(super) async fn member_rows(state: &AppState, tenant: &TenantContext, channel: Uuid) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM channel_members WHERE community_id = $1 AND channel_id = $2",
     )
@@ -100,7 +105,7 @@ async fn member_rows(state: &AppState, tenant: &TenantContext, channel: Uuid) ->
     .expect("count members")
 }
 
-fn refused_with(result: Result<(), String>, reason: &str) {
+pub(super) fn refused_with(result: Result<(), String>, reason: &str) {
     match result {
         Err(message) => assert!(message.contains(reason), "{message:?} lacks {reason:?}"),
         Ok(()) => panic!("accepted; expected {reason:?}"),
