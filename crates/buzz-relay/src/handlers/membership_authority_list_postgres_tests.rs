@@ -1172,7 +1172,7 @@ async fn discovery_reads_serve_the_authority_list_to_exactly_its_readers() {
 }
 
 /// One WebSocket COUNT as `reader`: what the relay counts for `filter`.
-async fn count(
+pub(super) async fn count(
     state: &Arc<AppState>,
     tenant: &TenantContext,
     reader: &Keys,
@@ -1196,7 +1196,7 @@ async fn count(
 
 /// `POST /query` and `POST /count` as `reader`: the ids of the rows the filter
 /// returns and the number it counts, both through the production handlers.
-async fn http_read(
+pub(super) async fn http_read(
     state: &Arc<AppState>,
     tenant: &TenantContext,
     reader: &Keys,
@@ -1616,7 +1616,7 @@ async fn deleting_the_channel_stops_serving_the_authority_list() {
 /// A connected `reader` holding one live REQ for `filter`, as the relay
 /// registers it: its frames after the history's EOSE are what live delivery
 /// sends.
-async fn live_reader(
+pub(super) async fn live_reader(
     state: &Arc<AppState>,
     tenant: &TenantContext,
     reader: &Keys,
@@ -1658,7 +1658,7 @@ async fn live_reader(
 
 /// What a live connection was sent since the last read: each frame's verb and,
 /// for an EVENT, its id.
-async fn live_frames(
+pub(super) async fn live_frames(
     frames: &mut tokio::sync::mpsc::Receiver<axum::extract::ws::Message>,
 ) -> Vec<(String, String)> {
     // The list is fanned out before the call that published it returns, but
