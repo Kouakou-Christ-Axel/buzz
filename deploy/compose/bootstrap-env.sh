@@ -35,7 +35,7 @@ set_kv REDIS_PASSWORD "$(openssl rand -hex 24)"
 set_kv BUZZ_S3_ACCESS_KEY "$(openssl rand -hex 10)"
 set_kv BUZZ_S3_SECRET_KEY "$(openssl rand -hex 20)"
 
-if grep -q CHANGE_ME .env; then
+if grep -v '^[[:space:]]*#' .env | grep -q CHANGE_ME; then
   echo "bug: placeholders left in .env" >&2
   rm -f .env
   exit 1
