@@ -77,3 +77,24 @@ services:
   minio-init:
     <<: *guardrails
     mem_limit: 64m
+
+  # Stateless NIP-AB relay used to pair a phone with the desktop app (QR code).
+  # The main relay is closed to non-members, so pairing needs its own relay; it is
+  # advertised to clients through BUZZ_PAIRING_RELAY_URL (.env) and reached via
+  # the pairing.* vhost in deploy/nginx. Same image, different binary.
+  pair-relay:
+    <<: *guardrails
+    image: ${BUZZ_IMAGE:-ghcr.io/block/buzz:0.3.0}
+    entrypoint: ["/usr/local/bin/buzz-pair-relay"]
+    environment:
+      BUZZ_PAIR_RELAY_BIND_ADDR: 0.0.0.0:5000
+    ports:
+      - "127.0.0.1:${BUZZ_PAIR_PORT:-5001}:5000"
+    mem_limit: 48m
+    memswap_limit: 48m
+    cpus: 0.1
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+    networks:
+      - buzz-net
