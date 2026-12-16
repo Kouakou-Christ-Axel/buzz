@@ -1,0 +1,79 @@
+# Override for running Buzz next to other production apps on a shared host.
+#
+#   docker compose --env-file .env -f compose.yml -f compose.vmi.yml up -d --wait
+#
+# Goals: never starve the neighbours (hard memory/CPU caps, no swap), be the
+# first thing the kernel kills under pressure, and expose nothing except the
+# relay on loopback (the host nginx terminates TLS).
+# Requires Docker Compose v2.24.4+ for `!override`.
+
+x-guardrails: &guardrails
+  oom_score_adj: 500          # kernel OOM killer picks Buzz before the other apps
+  pids_limit: 256
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  relay:
+    <<: *guardrails
+    ports: !override
+      - "127.0.0.1:${BUZZ_HTTP_PORT:-3000}:3000"
+    mem_limit: 384m
+    memswap_limit: 384m       # same as mem_limit: the container cannot use swap
+    cpus: 0.5
+    cap_drop:
+      - ALL
+
+  postgres:
+    <<: *guardrails
+    # Small footprint, sized for ~10 users. BUZZ_DB_POOL_SIZE (.env) stays below max_connections.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=48MB
+      - -c
+      - effective_cache_size=128MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=30
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+
+  redis:
+    <<: *guardrails
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - noeviction
+    mem_limit: 96m
+    memswap_limit: 96m
+    cpus: 0.25
+
+  minio:
+    <<: *guardrails
+    environment:
+      MINIO_ROOT_USER: ${BUZZ_S3_ACCESS_KEY:?set BUZZ_S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${BUZZ_S3_SECRET_KEY:?set BUZZ_S3_SECRET_KEY}
+      GOMEMLIMIT: 200MiB      # make the Go runtime stay under the container cap
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+
+  minio-init:
+    <<: *guardrails
+    mem_limit: 64m
