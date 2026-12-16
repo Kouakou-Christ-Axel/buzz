@@ -25,7 +25,7 @@ services:
       - "127.0.0.1:${BUZZ_HTTP_PORT:-3000}:3000"
     mem_limit: 384m
     memswap_limit: 384m       # same as mem_limit: the container cannot use swap
-    cpus: 0.5
+    cpus: 1.0
     cap_drop:
       - ALL
 
@@ -44,9 +44,9 @@ services:
       - maintenance_work_mem=32MB
       - -c
       - max_connections=30
-    mem_limit: 256m
-    memswap_limit: 256m
-    cpus: 0.5
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1.0
 
   redis:
     <<: *guardrails
@@ -62,7 +62,7 @@ services:
       - noeviction
     mem_limit: 96m
     memswap_limit: 96m
-    cpus: 0.25
+    cpus: 0.5
 
   minio:
     <<: *guardrails
